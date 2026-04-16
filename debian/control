@@ -1,0 +1,12 @@
+Source: ros-humble-socketcan-adapter
+Section: misc
+Priority: optional
+Maintainer: Polymath Engineering <engineering@polymathrobotics.com>
+Build-Depends: debhelper (>= 9.0.0), catch2 <!nocheck>, ros-humble-ament-cmake-test <!nocheck>, ros-humble-ros-workspace
+Homepage: 
+Standards-Version: 3.9.2
+
+Package: ros-humble-socketcan-adapter
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, ros-humble-ros-workspace
+Description: An Adapter Library for Socketcan using Callback Patterns
