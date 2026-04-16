@@ -1,0 +1,21 @@
+ros-humble-socketcan-adapter-ros (0.2.0-1jammy) jammy; urgency=high
+
+  * Split socketcan adapter and socketcan adapter ros (#3 <https://github.com/polymathrobotics/socketcan_adapter/issues/3>)
+    * Split socketcan adapter and socketcan adapter ros
+    * Update readmes via guided AI (prior to cleanup) and pre-commit
+    * Cleanup top level readme.md
+    * Add basic contribution doc
+    * Updating to include launch when installed, fixing launch file for socketcan bridge and update cmakelists for adapter to use Ubuntu jammy instead of ROS version
+    * Add default filters to keep CAN flowing
+    * Default filters to everything allowed. Add some comments
+  * Contributors: Zeerek Ahmad
+
+ -- Polymath Engineering <engineering@polymathrobotics.com>  Wed, 25 Mar 2026 00:00:00 -0000
+
+ros-humble-socketcan-adapter-ros (0.1.0-1jammy) jammy; urgency=high
+
+
+
+ -- Polymath Engineering <engineering@polymathrobotics.com>  Thu, 07 Nov 2024 00:00:00 -0000
+
+
