@@ -1,97 +1,147 @@
-# SocketCAN Adapter
+# socketcan_adapter
 
-A modular SocketCAN driver library and ROS2 integration for Linux-based systems. This repository provides both a standalone C++ library and ROS2 wrapper for easy integration with robotics applications.
+A C++ SocketCAN driver library for Linux-based systems. This library provides a high-level interface to Linux SocketCAN without any ROS dependencies.
 
-## Architecture
+## Classes of Note
 
-This package is split into two complementary components:
+### CanFrame
+`CanFrame` Class - This class wraps the C-level `can_frame` structure, encapsulating CAN message details like the CAN ID, data, timestamp, and frame type (DATA, ERROR, or REMOTE). By providing a robust API for creating and managing CAN frames, CanFrame simplifies interaction with raw CAN data and offers utilities like ID masking, setting error types, and timestamp management.
 
-### [socketcan_adapter](./socketcan_adapter/README.md)
-Pure C++ SocketCAN library with no ROS dependencies.
-- Core SocketCAN functionality
-- Thread-safe operations
-- Callback-based asynchronous processing
-- Configurable filters and error handling
-- Can be used in non-ROS projects
+Example highlights:
 
-### [socketcan_adapter_ros](./socketcan_adapter_ros/README.md)
-ROS2 wrapper providing nodes and launch files.
-- ROS2 lifecycle node
-- Integration with `can_msgs`
-- Launch files with parameter support
-- Depends on the core `socketcan_adapter` library
+- Flexible constructors for `can_frame` struct and raw data inputs.
+- Functions to modify frame type, ID type (standard/extended), and length.
+- Helper methods to access CAN frame data, ID.
 
-## Quick Start
+Does not implement CanFD yet.
 
-### Build Both Packages
+### SocketcanAdapter
+`SocketcanAdapter` Class - The `SocketcanAdapter` abstracts and manages socket operations for CAN communication. It initializes and configures the socket, applies filters, and handles CAN frame transmission and reception. The adapter offers error handling, thread-safe operations, and optional callback functions for asynchronous frame and error processing.
 
-```bash
-# Install dependencies
-rosdep install -i -y --from-paths .
+Key features:
 
-# Build everything
-colcon build --packages-up-to socketcan_adapter_ros
-```
+- Configurable receive timeout and threading for reception.
+- `setFilters` and setErrorMaskOverwrite to apply CAN filters and error masks.
+- A callback-based system for handling received frames and errors asynchronously.
+- Supports multiple send and receive methods, including `std::shared_ptr` for efficient memory management.
+- Together, `CanFrame` and `SocketcanAdapter` simplify interaction with CAN networks, allowing developers to focus on high-level application logic instead of low-level socket and data handling.
 
-### Launch ROS2 CAN Bridge
+## Build
+
+This package can be built with the ROS2 ament toolchain or as a standalone CMake project.
+
+### ROS2 Build
+Install dependencies:
 
 ```bash
-ros2 launch socketcan_adapter_ros socketcan_bridge_launch.py
+rosdep install -i -y --from-paths socketcan_adapter
 ```
 
-### Use Core Library in C++
+Build:
+
+```bash
+colcon build --packages-select socketcan_adapter
+```
+
+### Standalone CMake Build
+
+```bash
+mkdir build && cd build
+cmake ..
+make
+```
+
+## Sample Usage
 
 ```c++
 #include "socketcan_adapter/socketcan_adapter.hpp"
+#include "socketcan_adapter/can_frame.hpp"
+#include <iostream>
+#include <thread>
+#include <vector>
 
 using namespace polymath::socketcan;
 
-SocketcanAdapter adapter("can0");
-adapter.openSocket();
-// ... see socketcan_adapter README for full example
+int main() {
+    // Initialize SocketcanAdapter with the CAN interface name (e.g., "can0")
+    SocketcanAdapter adapter("can0");
+
+    // Open the CAN socket
+    if (!adapter.openSocket()) {
+        std::cerr << "Failed to open CAN socket!" << std::endl;
+        return -1;
+    }
+
+    // Step 1: Set up a filter to allow only messages with ID 0x123
+    std::vector<struct can_filter> filters = {{0x123, CAN_SFF_MASK}};
+    if (auto error = adapter.setFilters(filters)) {
+        std::cerr << "Error setting filters: " << *error << std::endl;
+        return -1;
+    }
+
+    // Step 2: Set up a callback function to handle received CAN frames
+    adapter.setOnReceiveCallback([](std::unique_ptr<const CanFrame> frame) {
+        std::cout << "Received CAN frame with ID: " << std::hex << frame->get_id() << std::endl;
+        auto data = frame->get_data();
+        std::cout << "Data: ";
+        for (const auto& byte : data) {
+            std::cout << std::hex << static_cast<int>(byte) << " ";
+        }
+        std::cout << std::endl;
+    });
+
+    // Step 3: Start the reception thread
+    if (!adapter.startReceptionThread()) {
+        std::cerr << "Failed to start reception thread!" << std::endl;
+        adapter.closeSocket();
+        return -1;
+    }
+
+    // Step 4: Prepare a CAN frame to send
+    canid_t raw_id = 0x123;
+    std::array<unsigned char, CAN_MAX_DLC> data = {0x11, 0x22, 0x33, 0x44};
+    uint64_t timestamp = 0; // Placeholder timestamp
+    CanFrame frame(raw_id, data, timestamp);
+
+    // Step 5: Send the CAN frame
+    if (auto error = adapter.send(frame)) {
+        std::cerr << "Failed to send CAN frame: " << *error << std::endl;
+    } else {
+        std::cout << "Sent CAN frame with ID: " << std::hex << raw_id << std::endl;
+    }
+
+    // Keep the application running for 10 seconds to allow for frame reception
+    std::this_thread::sleep_for(std::chrono::seconds(10));
+
+    // Step 5: Clean up - close the socket and stop the reception thread
+    adapter.joinReceptionThread();
+    adapter.closeSocket();
+
+    return 0;
+}
 ```
-
-## Requirements
-
-### System Requirements
-- Linux with SocketCAN support
-- C++17 compatible compiler
-- CMake 3.8+
-
-### ROS2 Requirements (for ROS package only)
-- ROS2 Humble or later
-- can_msgs package
 
 ## Testing
 
-### Core Library Tests
+Run tests:
 
 ```bash
 colcon test --packages-select socketcan_adapter
 ```
 
-### Hardware Tests
-Set `CAN_AVAILABLE=1` to enable hardware-dependent tests:
+Note: Hardware tests require `CAN_AVAILABLE=1` environment variable and a functioning CAN interface.
 
-```bash
-CAN_AVAILABLE=1 colcon test --packages-select socketcan_adapter
-```
-
-## Virtual CAN Setup
+### Creating Virtual CAN Interface
 
 For testing without hardware:
 
 ```bash
+# Load the vcan module
 sudo modprobe vcan
+
+# Create a virtual CAN interface
 sudo ip link add dev vcan0 type vcan
+
+# Bring up the interface
 sudo ip link set up vcan0
 ```
-
-## License
-
-Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the full license text.
-
-## Authors & Maintainers
-
-- **Zeerek Ahmad** - Original author - zeerekahmad@hotmail.com
-- **Polymath Robotics Engineering Team** - Maintainers - engineering@polymathrobotics.com
